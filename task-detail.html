@@ -50,21 +50,29 @@
   <script type="module">
     import { requireAuth } from "./js/auth.js";
     import { watchTask, updateTask } from "./js/data.js";
+    import { storage } from "./js/firebase.js";
+    import { ref, listAll, getDownloadURL, uploadBytesResumable } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-storage.js";
 
     const params = new URLSearchParams(location.search);
     const taskId = params.get("id");
     let task = null;
     let currentUser = null;
+    let profile = null;
+    let evidenceFiles = [];
+    let uploading = false;
 
     if (!taskId) {
       document.getElementById("detail-content").innerHTML =
         `<p class="small" style="padding:16px">No task selected.</p>`;
     } else {
-      requireAuth((user) => {
+      requireAuth((user, userProfile) => {
         currentUser = user;
+        profile = userProfile;
         watchTask(taskId, (t) => {
           task = t;
+          evidenceFiles = [];
           render();
+          loadEvidence();
         }, (err) => {
           document.getElementById("detail-content").innerHTML =
             `<p class="small" style="padding:16px">Error: ${esc(err.message)}</p>`;
@@ -78,7 +86,8 @@
         root.innerHTML = `<p class="small" style="padding:16px">Task not found or no access.</p>`;
         return;
       }
-      const canEdit = ["Not started", "In progress", "Needs correction"].includes(task.status);
+      const canEditStatus = ["Not started", "In progress", "Needs correction"].includes(task.status);
+      const canEdit = canEditStatus && profile?.role === "employee" && task.assigneeId === currentUser?.uid;
       const checklist = (task.checklist || []).map((item, i) => `
         <li>
           <input type="checkbox" id="c${i}" ${item.done ? "checked" : ""} ${canEdit ? "" : "disabled"} data-check="${i}">
@@ -112,10 +121,13 @@
 
         <section class="detail-card">
           <div class="detail-section-title">Proof of work</div>
-          <div class="evidence-zone" id="upload-zone">
-            <strong>Add photos or files</strong>
-            <span class="small">Uploads connect to Firebase Storage next</span>
-          </div>
+          ${canEdit ? `<label class="evidence-zone" for="evidence-input" id="upload-zone">
+            <strong>Add a photo or PDF</strong>
+            <span class="small">JPEG, PNG, GIF, WebP or PDF · under 10 MB</span>
+          </label>
+          <input id="evidence-input" type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" style="display:none">
+          <p class="message" id="upload-status" aria-live="polite"></p>` : ""}
+          <div id="evidence-files"><p class="small">Loading evidence…</p></div>
         </section>
 
         <section class="detail-card">
@@ -132,8 +144,53 @@
       `;
 
       document.querySelector(".action-bar").classList.toggle("hidden", !canEdit);
-      document.getElementById("upload-zone")?.addEventListener("click", () => {
-        alert("Uploads will connect to Firebase Storage next.");
+      const input = document.getElementById("evidence-input");
+      input?.addEventListener("change", async () => {
+        const file = input.files?.[0];
+        if (!file || !task || uploading) return;
+        const allowedTypes = ["image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"];
+        const status = document.getElementById("upload-status");
+        if (!allowedTypes.includes(file.type)) {
+          status.textContent = "Choose a JPEG, PNG, GIF, WebP image or PDF.";
+          input.value = "";
+          return;
+        }
+        if (file.size >= 10 * 1024 * 1024) {
+          status.textContent = "The file must be smaller than 10 MB.";
+          input.value = "";
+          return;
+        }
+        if (!canEditStatus || profile?.role !== "employee" || task.assigneeId !== currentUser?.uid) {
+          status.textContent = "You can only add evidence to your own task while it is editable.";
+          input.value = "";
+          return;
+        }
+        uploading = true;
+        input.disabled = true;
+        status.textContent = "Uploading…";
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100) || "evidence";
+        const objectRef = ref(storage, `evidence/${task.companyId}/${task.id}/${Date.now()}-${crypto.randomUUID()}-${safeName}`);
+        try {
+          const upload = uploadBytesResumable(objectRef, file, { contentType: file.type });
+          await new Promise((resolve, reject) => {
+            upload.on("state_changed",
+              snapshot => {
+                const percent = Math.round(snapshot.bytesTransferred / snapshot.totalBytes * 100);
+                if (status) status.textContent = `Uploading… ${percent}%`;
+              },
+              reject,
+              resolve
+            );
+          });
+          status.textContent = "Upload complete.";
+          await loadEvidence();
+        } catch (err) {
+          status.textContent = "Upload failed: " + (err.message || "Please try again.");
+        } finally {
+          uploading = false;
+          input.disabled = false;
+          input.value = "";
+        }
       });
     }
 
@@ -175,6 +232,27 @@
         history.back();
       } catch (err) { alert("Error: " + err.message); }
     });
+
+    async function loadEvidence() {
+      if (!task?.companyId || !task?.id) return;
+      const filesRoot = document.getElementById("evidence-files");
+      try {
+        const folder = ref(storage, `evidence/${task.companyId}/${task.id}`);
+        const result = await listAll(folder);
+        evidenceFiles = await Promise.all(result.items.map(async item => ({
+          name: item.name,
+          url: await getDownloadURL(item)
+        })));
+        if (filesRoot) {
+          filesRoot.innerHTML = evidenceFiles.length
+            ? `<ul class="small" style="padding-left:20px">${evidenceFiles.map(file => `<li style="margin:8px 0"><a href="${esc(file.url)}" target="_blank" rel="noopener noreferrer">${esc(file.name)}</a></li>`).join("")}</ul>`
+            : '<p class="small">No evidence uploaded yet.</p>';
+        }
+      } catch (err) {
+        if (filesRoot) filesRoot.innerHTML = '<p class="small">Evidence could not be loaded. Check Storage permissions.</p>';
+        console.error("Could not load task evidence:", err);
+      }
+    }
 
     function pillFor(status) {
       const cls = {
