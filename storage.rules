@@ -1,4 +1,3 @@
-
 rules_version = '2';
 
 service firebase.storage {
@@ -20,29 +19,39 @@ service firebase.storage {
       ).data;
     }
 
-    function canAccessTask(companyId, taskId) {
+    function canReadTaskEvidence(companyId, taskId) {
       return signedIn()
         && userProfile().status == 'active'
         && userProfile().companyId == companyId
         && taskDocument(taskId).companyId == companyId
         && (
           userProfile().role == 'manager'
-          || taskDocument(taskId).assigneeId == request.auth.uid
+          || (
+            userProfile().role == 'employee'
+            && taskDocument(taskId).assigneeId == request.auth.uid
+          )
         );
     }
 
+    function canUploadTaskEvidence(companyId, taskId) {
+      return canReadTaskEvidence(companyId, taskId)
+        && userProfile().role == 'employee'
+        && taskDocument(taskId).assigneeId == request.auth.uid
+        && taskDocument(taskId).status in [
+          'Not started', 'In progress', 'Needs correction'
+        ];
+    }
+
     match /evidence/{companyId}/{taskId}/{fileName} {
+      allow read: if canReadTaskEvidence(companyId, taskId);
 
-      allow read: if canAccessTask(companyId, taskId);
-
-      allow create, update: if canAccessTask(companyId, taskId)
-        && request.resource != null
+      allow create: if canUploadTaskEvidence(companyId, taskId)
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches(
           'image/(jpeg|png|gif|webp)|application/pdf'
         );
 
-      allow delete: if false;
+      allow update, delete: if false;
     }
 
     match /{allPaths=**} {
