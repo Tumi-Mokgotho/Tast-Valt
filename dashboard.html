@@ -81,13 +81,32 @@
         </section>
       </div>
 
+      <section class="panel" data-manager-only style="margin-top:20px">
+        <div class="panel-head">
+          <h2>Team performance</h2>
+          <a class="btn sm" href="reports.html">Full reports</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Employee</th><th>Assigned</th><th>Completed</th><th>Completion rate</th><th>Overdue</th></tr>
+            </thead>
+            <tbody id="dashboard-performance">
+              <tr><td colspan="5" class="small" style="padding:16px">Loading team performance…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <p class="notice" style="padding-left:0">Live data from Firestore. New tasks sync across the team.</p>
     </section>
   </main>
   <script src="js/app.js"></script>
   <script type="module">
     import { requireAuth, wireTopbar } from "./js/auth.js";
-    import { watchTasks, watchMyTasks } from "./js/data.js";
+    import { watchTasks, watchMyTasks, watchUsers } from "./js/data.js";
+
+    let companyUsers = [];
 
     requireAuth((user, profile) => {
       wireTopbar(user, profile);
@@ -103,10 +122,62 @@
       const intro = document.querySelector(".welcome .small");
       if (!manager && intro) intro.textContent = "Here is an overview of the tasks assigned to you.";
       const stopWatching = manager
-        ? watchTasks(profile.companyId, tasks => { renderStats(tasks); renderRecent(tasks, true); }, err => console.error("tasks:", err))
+        ? watchTasks(profile.companyId, tasks => {
+            renderStats(tasks);
+            renderRecent(tasks, true);
+            renderTeamPerformance(tasks);
+          }, err => console.error("tasks:", err))
         : watchMyTasks(profile.companyId, user.uid, tasks => { renderStats(tasks); renderRecent(tasks, false); }, err => console.error("tasks:", err));
+      if (manager) {
+        const stopUsers = watchUsers(profile.companyId, users => {
+          companyUsers = users;
+          renderTeamPerformanceFromCurrentTasks();
+        }, err => console.error("users:", err));
+        window.addEventListener("pagehide", stopUsers, { once: true });
+      }
       window.addEventListener("pagehide", stopWatching, { once: true });
     });
+
+    let currentTasks = [];
+
+    function renderTeamPerformanceFromCurrentTasks() {
+      renderTeamPerformance(currentTasks);
+    }
+
+    function renderTeamPerformance(tasks) {
+      currentTasks = tasks;
+      const tbody = document.getElementById("dashboard-performance");
+      if (!tbody) return;
+      const employees = companyUsers.filter(u => u.role !== "manager");
+      const rows = employees.map(employee => {
+        const assigned = tasks.filter(t => t.assigneeId === employee.id);
+        const completed = assigned.filter(t => t.status === "Approved").length;
+        const overdue = assigned.filter(isOverdue).length;
+        return {
+          name: employee.name || employee.displayName || employee.fullName ||
+            assigned.find(t => t.assigneeName)?.assigneeName || employee.email || "Employee",
+          assigned: assigned.length,
+          completed,
+          rate: assigned.length ? Math.round((completed / assigned.length) * 100) : 0,
+          overdue
+        };
+      }).filter(row => row.assigned > 0)
+        .sort((a, b) => b.overdue - a.overdue || a.rate - b.rate || b.assigned - a.assigned || a.name.localeCompare(b.name));
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="small" style="padding:16px">No employee task data yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(row => `
+        <tr>
+          <td><b>${esc(row.name)}</b></td>
+          <td>${row.assigned}</td>
+          <td>${row.completed}</td>
+          <td>${row.rate}%</td>
+          <td>${row.overdue}</td>
+        </tr>
+      `).join("");
+    }
 
     function renderStats(tasks) {
       const open = tasks.filter(t => t.status !== "Approved").length;
