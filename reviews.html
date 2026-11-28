@@ -49,6 +49,8 @@
     import { requireAuth, wireTopbar } from "./js/auth.js";
     import { arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
     import { watchTasks, updateTask } from "./js/data.js";
+    import { storage } from "./js/firebase.js";
+    import { ref, listAll, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-storage.js";
 
     requireAuth((user, profile) => {
       wireTopbar(user, profile);
@@ -63,6 +65,7 @@
       watchTasks(profile.companyId, (tasks) => {
         const queue = tasks.filter(t => t.status === "Submitted");
         render(queue, user.uid);
+        queue.forEach(loadReviewEvidence);
       });
     });
 
@@ -81,6 +84,7 @@
           <div class="panel-body">
             <p style="margin-bottom:8px"><strong>Assignee:</strong> ${esc(t.assigneeName || "—")}${t.dueDate ? ` · <strong>Due:</strong> ${esc(t.dueDate)}` : ""}</p>
             <p style="margin-bottom:14px;color:var(--muted)">${esc(t.description || "No description.")}</p>
+            <div class="review-evidence small" data-evidence-for="${esc(t.id)}" style="margin:12px 0">Loading proof of work…</div>
             <div style="display:flex;gap:10px;flex-wrap:wrap">
               <button class="btn primary" data-approve="${t.id}">Approve</button>
               <button class="btn" data-correct="${t.id}">Request correction</button>
@@ -117,6 +121,27 @@
           } catch (err) { msg.textContent = "Error: " + err.message; }
         });
       });
+    }
+
+    async function loadReviewEvidence(task) {
+      const target = document.querySelector(`[data-evidence-for="${CSS.escape(task.id)}"]`);
+      if (!target) return;
+      try {
+        const folder = ref(storage, `evidence/${task.companyId}/${task.id}`);
+        const result = await listAll(folder);
+        if (!result.items.length) {
+          target.textContent = "No proof of work attached.";
+          return;
+        }
+        const files = await Promise.all(result.items.map(async item => ({
+          name: item.name,
+          url: await getDownloadURL(item)
+        })));
+        target.innerHTML = `<strong>Proof of work</strong><ul style="padding-left:20px;margin:6px 0">${files.map(file => `<li style="margin:6px 0"><a href="${esc(file.url)}" target="_blank" rel="noopener noreferrer">${esc(file.name)}</a></li>`).join("")}</ul>`;
+      } catch (err) {
+        target.textContent = "Evidence could not be loaded. Check Firebase Storage permissions.";
+        console.error("Could not load review evidence:", err);
+      }
     }
 
     function appendActivity(userId, text) {
