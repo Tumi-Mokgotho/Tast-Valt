@@ -52,6 +52,16 @@
         <div class="stat-card"><span>Overdue</span><strong id="stat-overdue">0</strong><div class="delta" style="color:var(--danger)">Requires follow-up</div></div>
       </div>
 
+      <section class="panel" style="margin-bottom:20px">
+        <div class="panel-head">
+          <h2>Task alerts</h2>
+          <span class="small" id="task-alert-count">Checking tasks…</span>
+        </div>
+        <div class="panel-body" id="task-alerts" aria-live="polite">
+          <p class="small">Loading task alerts…</p>
+        </div>
+      </section>
+
       <div class="two-col">
         <section class="panel">
           <div class="panel-head">
@@ -126,8 +136,13 @@
             renderStats(tasks);
             renderRecent(tasks, true);
             renderTeamPerformance(tasks);
+            renderTaskAlerts(tasks, true);
           }, err => console.error("tasks:", err))
-        : watchMyTasks(profile.companyId, user.uid, tasks => { renderStats(tasks); renderRecent(tasks, false); }, err => console.error("tasks:", err));
+        : watchMyTasks(profile.companyId, user.uid, tasks => {
+            renderStats(tasks);
+            renderRecent(tasks, false);
+            renderTaskAlerts(tasks, false);
+          }, err => console.error("tasks:", err));
       if (manager) {
         const stopUsers = watchUsers(profile.companyId, users => {
           companyUsers = users;
@@ -177,6 +192,62 @@
           <td>${row.overdue}</td>
         </tr>
       `).join("");
+    }
+
+    function renderTaskAlerts(tasks, manager) {
+      const root = document.getElementById("task-alerts");
+      const count = document.getElementById("task-alert-count");
+      if (!root || !count) return;
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const soon = new Date(today);
+      soon.setDate(soon.getDate() + 2);
+
+      const alerts = [];
+      tasks.forEach(task => {
+        const due = task.dueDate ? new Date(task.dueDate + "T00:00:00") : null;
+        const overdue = due && !Number.isNaN(due.getTime()) &&
+          due < today && task.status !== "Approved";
+
+        if (overdue) {
+          alerts.push({ task, type: "Overdue", detail: "This task is past its due date.", rank: 0 });
+        } else if (due && !Number.isNaN(due.getTime()) &&
+          due >= today && due <= soon && task.status !== "Approved") {
+          alerts.push({ task, type: "Due soon", detail: "Due " + task.dueDate + ".", rank: 1 });
+        }
+
+        if (manager && task.status === "Submitted") {
+          alerts.push({ task, type: "Awaiting review", detail: "Submitted work is waiting for your approval.", rank: 2 });
+        } else if (!manager && task.status === "Needs correction") {
+          alerts.push({ task, type: "Correction needed", detail: "Your manager requested changes to this task.", rank: 2 });
+        }
+      });
+
+      alerts.sort((a, b) => a.rank - b.rank ||
+        String(a.task.dueDate || "9999").localeCompare(String(b.task.dueDate || "9999")));
+      count.textContent = alerts.length + (alerts.length === 1 ? " alert" : " alerts");
+
+      if (!alerts.length) {
+        root.innerHTML = '<p class="small">You’re all caught up. No tasks need attention right now.</p>';
+        return;
+      }
+
+      root.innerHTML = alerts.slice(0, 8).map(alert => {
+        const color = alert.rank === 0 ? "var(--danger)" : alert.rank === 2 ? "var(--teal)" : "var(--muted)";
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)">
+            <div style="min-width:0">
+              <strong>${esc(alert.task.title || "Untitled task")}</strong>
+              <div class="small">${esc(alert.detail)}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;flex-shrink:0">
+              <span class="small" style="color:${color};font-weight:700">${esc(alert.type)}</span>
+              <a class="btn sm" href="task-detail.html?id=${encodeURIComponent(alert.task.id)}">Open</a>
+            </div>
+          </div>
+        `;
+      }).join("") + (alerts.length > 8 ? `<p class="small" style="padding-top:12px">Showing 8 of ${alerts.length} alerts. View all tasks for the full list.</p>` : "");
     }
 
     function renderStats(tasks) {
