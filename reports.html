@@ -59,6 +59,20 @@
           </table>
         </div>
       </section>
+
+      <section class="panel" style="margin-top:20px">
+        <div class="panel-head"><h2>Employee performance</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Employee</th><th>Assigned</th><th>Completed</th><th>In progress</th><th>Overdue</th></tr>
+            </thead>
+            <tbody id="employee-performance">
+              <tr><td colspan="5" class="small" style="padding:16px">Loading…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </section>
   </main>
   <script src="js/app.js"></script>
@@ -127,6 +141,8 @@
         if (isOverdue(t)) teamMap[team].overdue++;
       });
 
+      renderEmployeePerformance(isOverdue);
+
       const tbody = document.getElementById("team-table");
       const rows = Object.entries(teamMap);
       if (!rows.length) {
@@ -135,6 +151,38 @@
       }
       tbody.innerHTML = rows.map(([team, m]) => `
         <tr><td><b>${esc(team)}</b></td><td>${m.assigned}</td><td>${m.completed}</td><td>${m.overdue}</td></tr>
+      `).join("");
+    }
+
+
+    function renderEmployeePerformance(isOverdue) {
+      const tbody = document.getElementById("employee-performance");
+      if (!tbody) return;
+      const employees = users.filter(u => u.role !== "manager");
+      const rows = employees.map(employee => {
+        const assigned = latestTasks.filter(t => t.assigneeId === employee.id);
+        return {
+          name: employee.name || employee.displayName || employee.fullName || assigned.find(t => t.assigneeName)?.assigneeName || employee.email || "Employee",
+          assigned: assigned.length,
+          completed: assigned.filter(t => t.status === "Approved").length,
+          progress: assigned.filter(t => t.status === "In progress").length,
+          overdue: assigned.filter(isOverdue).length
+        };
+      }).filter(row => row.assigned > 0)
+        .sort((a, b) => b.overdue - a.overdue || b.assigned - a.assigned || a.name.localeCompare(b.name));
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="small" style="padding:16px">No employee task data yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(row => `
+        <tr>
+          <td><b>${esc(row.name)}</b></td>
+          <td>${row.assigned}</td>
+          <td>${row.completed}</td>
+          <td>${row.progress}</td>
+          <td>${row.overdue}</td>
+        </tr>
       `).join("");
     }
 
