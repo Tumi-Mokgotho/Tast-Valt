@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Notifications | Task Vault</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="app">
+  <aside class="sidebar">
+    <a class="brand" href="dashboard.html"><span class="mark">TV</span> Task Vault</a>
+    <p class="workspace-label">Your workspace</p>
+    <nav>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="tasks.html">Tasks</a>
+      <a class="active" href="notifications.html">Notifications</a>
+      <a data-manager-only href="employees.html">Employees &amp; teams</a>
+      <a data-manager-only href="reviews.html">Work reviews</a>
+      <a data-manager-only href="reports.html">Reports</a>
+      <a data-manager-only href="settings.html">Settings</a>
+    </nav>
+    <div class="sidebar-bottom"><a href="index.html">← Public website</a></div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <button class="menu-btn" data-menu-toggle aria-label="Toggle menu">☰</button>
+      <div><div class="page-title">Notifications</div><span class="small">Updates about your tasks</span></div>
+      <div class="user-chip"><span class="name">…</span><span class="avatar">…</span></div>
+    </header>
+    <section class="content">
+      <div class="welcome">
+        <div><h1>Notifications</h1><p class="small">Stay up to date with assignments, submissions and reviews.</p></div>
+        <button class="btn" id="mark-all" type="button">Mark all as read</button>
+      </div>
+      <div id="notification-list"><section class="panel"><div class="panel-body"><p class="small">Loading notifications…</p></div></section></div>
+    </section>
+  </main>
+  <script src="js/app.js"></script>
+  <script type="module">
+    import { requireAuth, wireTopbar } from "./js/auth.js";
+    import { watchNotifications, markNotificationRead, markAllNotificationsRead } from "./js/in-app-notifications.js";
+    let uid = null;
+    requireAuth((user, profile) => {
+      wireTopbar(user, profile);
+      if (!profile || profile.status !== "active" || !profile.companyId) { location.replace("login.html"); return; }
+      uid = user.uid;
+      watchNotifications(uid, render, error => {
+        console.error("Notifications:", error);
+        document.getElementById("notification-list").innerHTML = '<section class="panel"><div class="panel-body"><p class="small">Notifications could not be loaded. Check Firestore rules.</p></div></section>';
+      });
+    });
+    document.getElementById("mark-all").addEventListener("click", async () => {
+      if (!uid) return;
+      try { await markAllNotificationsRead(uid); }
+      catch (error) { alert("Could not update notifications: " + error.message); }
+    });
+    function render(items) {
+      const root = document.getElementById("notification-list");
+      if (!items.length) {
+        root.innerHTML = '<section class="panel"><div class="empty-state"><strong>You’re all caught up</strong>No notifications yet.</div></section>';
+        return;
+      }
+      root.innerHTML = '<section class="panel notification-list">' + items.map(item => {
+        const date = item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString() : "Just now";
+        return `<article class="notification-item ${item.read ? "" : "unread"}">
+          <div class="notification-icon">${iconFor(item.event)}</div>
+          <div class="notification-copy"><strong>${esc(item.title || "Task update")}</strong><p>${esc(item.message || "")}</p><span class="small">${esc(date)}</span></div>
+          <div class="notification-actions">${item.read ? '<span class="small">Read</span>' : `<button class="btn sm" data-read="${esc(item.id)}">Mark read</button>`}
+          <a class="btn sm primary" href="task-detail.html?id=${encodeURIComponent(item.taskId || "")}" data-open="${esc(item.id)}">Open task</a></div>
+        </article>`;
+      }).join("") + '</section>';
+      root.querySelectorAll("[data-read]").forEach(button => button.addEventListener("click", async () => {
+        try { await markNotificationRead(uid, button.dataset.read); }
+        catch (error) { alert("Could not mark as read: " + error.message); }
+      }));
+      root.querySelectorAll("[data-open]").forEach(link => link.addEventListener("click", () => {
+        const item = items.find(n => n.id === link.dataset.open);
+        if (item && !item.read) markNotificationRead(uid, item.id).catch(console.error);
+      }));
+    }
+    function iconFor(event) { return ({ assigned: "📋", submitted: "📨", approved: "✅", correction: "⚠️" })[event] || "🔔"; }
+    function esc(value) { return String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+  </script>
+</body>
+</html>
