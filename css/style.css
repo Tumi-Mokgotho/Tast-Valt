@@ -712,3 +712,23 @@ td .sub { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 2p
   .table-wrap.desktop-only { display: none; }
   .task-cards { display: block; padding: 12px; }
 }
+
+/* Notification center */
+.notification-bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; background: #f1f5f9; color: var(--navy); font-size: 1.05rem; }
+.notification-count { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--danger); color: #fff; font-size: .68rem; line-height: 18px; text-align: center; font-weight: 700; }
+.notification-list { padding: 0; }
+.notification-item { display: flex; align-items: center; gap: 14px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.notification-item:last-child { border-bottom: 0; }
+.notification-item.unread { background: #f0fdfa; }
+.notification-icon { width: 42px; height: 42px; flex: 0 0 42px; display: grid; place-items: center; border-radius: 12px; background: #e2e8f0; font-size: 1.2rem; }
+.notification-item.unread .notification-icon { background: var(--teal-soft); }
+.notification-copy { flex: 1; min-width: 0; }
+.notification-copy strong { display: block; color: var(--navy); margin-bottom: 3px; }
+.notification-copy p { margin: 0 0 4px; font-size: .9rem; }
+.notification-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .notification-item { align-items: flex-start; flex-wrap: wrap; padding: 14px; }
+  .notification-copy { flex: 1 1 calc(100% - 60px); }
+  .notification-actions { width: 100%; padding-left: 56px; }
+  .notification-actions .btn { flex: 1; }
+}
