@@ -2,6 +2,7 @@
 
 import { requireAuth, wireTopbar } from "./auth.js";
 import { watchTasks, watchMyTasks, createTask, deleteTask, watchUsers } from "./data.js";
+import { sendTaskNotification } from "./notifications.js";
 
 let currentCompanyId = null;
 let currentUid = null;
@@ -67,7 +68,7 @@ form?.addEventListener("submit", async event => {
   const assignee = allUsers.find(user => user.id === assigneeId);
 
   try {
-    await createTask(currentCompanyId, currentUid, {
+    const taskId = await createTask(currentCompanyId, currentUid, {
       title: form.title.value.trim(),
       assigneeId,
       assigneeName: assignee?.fullName || "",
@@ -81,6 +82,7 @@ form?.addEventListener("submit", async event => {
         .slice(0, 30)
         .map(text => ({ text, done: false }))
     });
+    if (assigneeId) await sendTaskNotification(taskId, "assigned");
     msg.textContent = "Task created.";
     form.reset();
   } catch (error) {
