@@ -153,11 +153,16 @@ service cloud.firestore {
             (isManager() && request.resource.data.companyId == myCompanyId()
               && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.assigneeId == uid
               && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.createdBy == request.auth.uid
-              && request.resource.data.event in ['assigned','approved','correction'])
+              && (
+                (request.resource.data.event == 'assigned' && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.status == 'Not started')
+                || (request.resource.data.event == 'approved' && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.status == 'Approved')
+                || (request.resource.data.event == 'correction' && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.status == 'Needs correction')
+              ))
             || (isActiveEmployee() && request.resource.data.companyId == myCompanyId()
               && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.assigneeId == request.auth.uid
               && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.createdBy == uid
-              && request.resource.data.event == 'submitted')
+              && request.resource.data.event == 'submitted'
+              && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.status == 'Submitted')
           );
         allow update: if signedIn() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
