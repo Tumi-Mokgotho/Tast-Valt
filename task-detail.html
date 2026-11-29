@@ -50,6 +50,7 @@
   <script type="module">
     import { requireAuth } from "./js/auth.js";
     import { watchTask, updateTask } from "./js/data.js";
+    import { sendTaskNotification } from "./js/notifications.js";
     import { storage } from "./js/firebase.js";
     import { ref, listAll, getDownloadURL, uploadBytesResumable } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-storage.js";
 
@@ -228,6 +229,7 @@
             text: "submitted the task for review"
           }]
         });
+        await sendTaskNotification(task.id, "submitted");
         alert("Submitted for review.");
         history.back();
       } catch (err) { alert("Error: " + err.message); }
