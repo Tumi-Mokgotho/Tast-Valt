@@ -50,6 +50,7 @@
     import { arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
     import { watchTasks, updateTask } from "./js/data.js";
     import { sendTaskNotification } from "./js/notifications.js";
+    import { createTaskInAppNotification } from "./js/in-app-notifications.js";
     import { storage } from "./js/firebase.js";
     import { ref, listAll, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-storage.js";
 
@@ -104,6 +105,11 @@
               completedAt: serverTimestamp(),
               activity: appendActivity(userId, "approved the task")
             });
+            const task = queue.find(item => item.id === btn.dataset.approve);
+            if (task?.assigneeId) await createTaskInAppNotification({
+              taskId: task.id, taskTitle: task.title, companyId: task.companyId,
+              recipientUid: task.assigneeId, event: "approved"
+            }).catch(error => console.warn("In-app notification:", error));
             await sendTaskNotification(btn.dataset.approve, "approved");
             msg.textContent = "Approved.";
           } catch (err) { msg.textContent = "Error: " + err.message; }
@@ -119,6 +125,11 @@
               reviewedAt: serverTimestamp(),
               activity: appendActivity(userId, "requested a correction")
             });
+            const task = queue.find(item => item.id === btn.dataset.correct);
+            if (task?.assigneeId) await createTaskInAppNotification({
+              taskId: task.id, taskTitle: task.title, companyId: task.companyId,
+              recipientUid: task.assigneeId, event: "correction"
+            }).catch(error => console.warn("In-app notification:", error));
             await sendTaskNotification(btn.dataset.correct, "correction");
             msg.textContent = "Correction requested.";
           } catch (err) { msg.textContent = "Error: " + err.message; }
