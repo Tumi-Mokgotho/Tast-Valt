@@ -17,6 +17,7 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
 import { auth, db } from "./firebase.js";
+import { watchUnreadCount } from "./in-app-notifications.js";
 
 /* ---------- Sign up ---------- */
 export async function signUp({ companyName, fullName, email, password }) {
@@ -143,6 +144,21 @@ export function wireTopbar(user, profile) {
   if (smallEl && profile?.company) smallEl.textContent = profile.company.name;
 
   const chip = document.querySelector(".user-chip");
+  if (chip && !chip.querySelector("[data-notification-link]")) {
+    const link = document.createElement("a");
+    link.href = "notifications.html";
+    link.dataset.notificationLink = "";
+    link.className = "notification-bell";
+    link.setAttribute("aria-label", "Notifications");
+    link.innerHTML = '🔔 <span class="notification-count hidden" data-notification-count>0</span>';
+    chip.prepend(link);
+    const stopCount = watchUnreadCount(user.uid, count => {
+      const badge = link.querySelector("[data-notification-count]");
+      badge.textContent = count > 99 ? "99+" : String(count);
+      badge.classList.toggle("hidden", count === 0);
+    }, error => console.warn("Notification count:", error));
+    window.addEventListener("pagehide", stopCount, { once: true });
+  }
   if (chip && !chip.querySelector("[data-logout]")) {
     const btn = document.createElement("button");
     btn.className = "btn sm";
