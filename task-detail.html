@@ -51,6 +51,7 @@
     import { requireAuth } from "./js/auth.js";
     import { watchTask, updateTask } from "./js/data.js";
     import { sendTaskNotification } from "./js/notifications.js";
+    import { createTaskInAppNotification } from "./js/in-app-notifications.js";
     import { storage } from "./js/firebase.js";
     import { ref, listAll, getDownloadURL, uploadBytesResumable } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-storage.js";
 
@@ -229,6 +230,10 @@
             text: "submitted the task for review"
           }]
         });
+        await createTaskInAppNotification({
+          taskId: task.id, taskTitle: task.title, companyId: task.companyId,
+          recipientUid: task.createdBy, event: "submitted"
+        }).catch(error => console.warn("In-app notification:", error));
         await sendTaskNotification(task.id, "submitted");
         alert("Submitted for review.");
         history.back();
