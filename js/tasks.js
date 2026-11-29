@@ -3,6 +3,7 @@
 import { requireAuth, wireTopbar } from "./auth.js";
 import { watchTasks, watchMyTasks, createTask, deleteTask, watchUsers } from "./data.js";
 import { sendTaskNotification } from "./notifications.js";
+import { createTaskInAppNotification } from "./in-app-notifications.js";
 
 let currentCompanyId = null;
 let currentUid = null;
@@ -82,7 +83,13 @@ form?.addEventListener("submit", async event => {
         .slice(0, 30)
         .map(text => ({ text, done: false }))
     });
-    if (assigneeId) await sendTaskNotification(taskId, "assigned");
+    if (assigneeId) {
+      await createTaskInAppNotification({
+        taskId, taskTitle: form.title.value.trim(), companyId: currentCompanyId,
+        recipientUid: assigneeId, event: "assigned"
+      }).catch(error => console.warn("In-app notification:", error));
+      await sendTaskNotification(taskId, "assigned");
+    }
     msg.textContent = "Task created.";
     form.reset();
   } catch (error) {
