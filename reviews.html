@@ -49,6 +49,7 @@
     import { requireAuth, wireTopbar } from "./js/auth.js";
     import { arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
     import { watchTasks, updateTask } from "./js/data.js";
+    import { sendTaskNotification } from "./js/notifications.js";
     import { storage } from "./js/firebase.js";
     import { ref, listAll, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-storage.js";
 
@@ -103,6 +104,7 @@
               completedAt: serverTimestamp(),
               activity: appendActivity(userId, "approved the task")
             });
+            await sendTaskNotification(btn.dataset.approve, "approved");
             msg.textContent = "Approved.";
           } catch (err) { msg.textContent = "Error: " + err.message; }
         });
@@ -117,6 +119,7 @@
               reviewedAt: serverTimestamp(),
               activity: appendActivity(userId, "requested a correction")
             });
+            await sendTaskNotification(btn.dataset.correct, "correction");
             msg.textContent = "Correction requested.";
           } catch (err) { msg.textContent = "Error: " + err.message; }
         });
