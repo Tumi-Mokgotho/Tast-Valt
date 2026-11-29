@@ -135,6 +135,36 @@ service cloud.firestore {
         && resource.data.companyId == myCompanyId();
     }
 
+
+      match /notifications/{notificationId} {
+        allow get, list: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['event','title','message','taskId','taskTitle','companyId','actorUid','read','createdAt'])
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.read == false
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.taskId is string
+          && request.resource.data.taskTitle is string
+          && request.resource.data.title is string
+          && request.resource.data.message is string
+          && exists(/databases/$(database)/documents/tasks/$(request.resource.data.taskId))
+          && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.companyId == request.resource.data.companyId
+          && (
+            (isManager() && request.resource.data.companyId == myCompanyId()
+              && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.assigneeId == uid
+              && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.createdBy == request.auth.uid
+              && request.resource.data.event in ['assigned','approved','correction'])
+            || (isActiveEmployee() && request.resource.data.companyId == myCompanyId()
+              && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.assigneeId == request.auth.uid
+              && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.createdBy == uid
+              && request.resource.data.event == 'submitted')
+          );
+        allow update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read == true;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+
     match /companies/{companyId} {
       allow get: if (isManager() || isActiveEmployee()) && companyId == myCompanyId();
       allow list: if false;
